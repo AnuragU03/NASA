@@ -1,0 +1,16 @@
+streamlit
+pandas
+plotly
+folium
+streamlit-folium
+scikit-learn
+requests
+chromadb==0.5.5
+sentence-transformers
+geemap
+earthengine-api
+python-dotenv
+fastapi
+uvicorn
+openai
+pydantic>=2.0.0

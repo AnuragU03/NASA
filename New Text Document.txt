@@ -1,0 +1,374 @@
+import ee
+import pandas as pd
+import numpy as np
+from datetime import datetime, timedelta
+import requests
+import json
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import r2_score, mean_squared_error
+import pickle
+
+# Initialize Earth Engine
+ee.Initialize()
+
+class AirQualityForecaster:
+    def __init__(self):
+        self.cities = {
+            'Los Angeles': {'coords': [-118.2437, 34.0522], 'bbox': [-118.5, 33.8, -117.9, 34.3]},
+            'New York': {'coords': [-74.0060, 40.7128], 'bbox': [-74.3, 40.5, -73.7, 40.9]},
+            'Mexico City': {'coords': [-99.1332, 19.4326], 'bbox': [-99.4, 19.2, -98.8, 19.6]},
+            'Toronto': {'coords': [-79.3832, 43.6532], 'bbox': [-79.7, 43.4, -79.0, 43.8]}
+        }
+        self.models = {}
+    
+    def get_satellite_data(self, city_name, start_date, end_date):
+        """
+        Fetch and process Sentinel-5P data using GEE
+        """
+        city = self.cities[city_name]
+        bbox = ee.Geometry.Rectangle(city['bbox'])
+        
+        # Sentinel-5P NO2 data
+        no2_collection = ee.ImageCollection('COPERNICUS/S5P/OFFL/L3_NO2') \
+            .select('NO2_column_number_density') \
+            .filterDate(start_date, end_date) \
+            .filterBounds(bbox) \
+            .filter(ee.Filter.gt('CLOUD_FRACTION', 0.3))  # Quality filter
+        
+        # Sentinel-5P O3 data
+        o3_collection = ee.ImageCollection('COPERNICUS/S5P/OFFL/L3_O3') \
+            .select('O3_column_number_density') \
+            .filterDate(start_date, end_date) \
+            .filterBounds(bbox)
+        
+        # Sentinel-5P SO2 data
+        so2_collection = ee.ImageCollection('COPERNICUS/S5P/OFFL/L3_SO2') \
+            .select('SO2_column_number_density') \
+            .filterDate(start_date, end_date) \
+            .filterBounds(bbox)
+        
+        # Calculate mean values
+        no2_mean = no2_collection.mean().clip(bbox)
+        o3_mean = o3_collection.mean().clip(bbox)
+        so2_mean = so2_collection.mean().clip(bbox)
+        
+        # Convert column densities to surface concentrations
+        # Using the formula from your document: C_μg/m³ = (C_mol/m² × M × 10⁶) / H
+        def convert_to_surface_concentration(image, molecular_weight, mixing_height=1000):
+            return image.multiply(molecular_weight).multiply(1e6).divide(mixing_height)
+        
+        # Convert satellite data to surface concentrations
+        no2_surface = convert_to_surface_concentration(no2_mean, 46.0055)  # NO2 molecular weight
+        o3_surface = convert_to_surface_concentration(o3_mean, 48.00)      # O3 molecular weight  
+        so2_surface = convert_to_surface_concentration(so2_mean, 64.066)   # SO2 molecular weight
+        
+        # Combine bands
+        satellite_data = ee.Image.cat([
+            no2_surface.rename('NO2_surface'),
+            o3_surface.rename('O3_surface'), 
+            so2_surface.rename('SO2_surface')
+        ])
+        
+        return satellite_data
+    
+    def get_meteorological_data(self, city_name, start_date, end_date):
+        """
+        Fetch meteorological data using GEE
+        """
+        city = self.cities[city_name]
+        bbox = ee.Geometry.Rectangle(city['bbox'])
+        
+        # ERA5 meteorological data
+        era5 = ee.ImageCollection('ECMWF/ERA5_LAND/HOURLY') \
+            .filterDate(start_date, end_date) \
+            .filterBounds(bbox) \
+            .select([
+                'temperature_2m',
+                'u_component_of_wind_10m', 
+                'v_component_of_wind_10m',
+                'total_precipitation',
+                'surface_pressure'
+            ])
+        
+        # Calculate wind speed and direction
+        def add_wind_features(image):
+            u = image.select('u_component_of_wind_10m')
+            v = image.select('v_component_of_wind_10m')
+            
+            wind_speed = u.pow(2).add(v.pow(2)).sqrt().rename('wind_speed')
+            wind_direction = v.atan2(u).multiply(180).divide(3.14159).rename('wind_direction')
+            
+            return image.addBands([wind_speed, wind_direction])
+        
+        era5_with_wind = era5.map(add_wind_features)
+        met_data = era5_with_wind.mean().clip(bbox)
+        
+        return met_data
+    
+    def get_ground_truth_data(self, city_name, start_date, end_date):
+        """
+        Fetch ground station data from OpenAQ API
+        """
+        # OpenAQ API implementation
+        api_key = "YOUR_OPENAQ_API_KEY"  # Replace with your API key
+        headers = {"X-API-Key": api_key}
+        
+        city = self.cities[city_name]
+        bbox = city['bbox']  # [west, south, east, north]
+        
+        # Get locations within bounding box
+        locations_url = f"https://api.openaq.org/v3/locations"
+        params = {
+            'bbox': f"{bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}",
+            'limit': 100
+        }
+        
+        locations_response = requests.get(locations_url, headers=headers, params=params)
+        locations = locations_response.json()
+        
+        # Fetch measurements for each location
+        measurements_data = []
+        for location in locations['results'][:10]:  # Limit to first 10 locations
+            location_id = location['id']
+            measurements_url = f"https://api.openaq.org/v3/locations/{location_id}/sensors"
+            
+            sensors_response = requests.get(measurements_url, headers=headers)
+            sensors = sensors_response.json()
+            
+            for sensor in sensors['results']:
+                if sensor['parameter']['displayName'] in ['PM2.5', 'NO2', 'O3']:
+                    sensor_id = sensor['id']
+                    measurements_url = f"https://api.openaq.org/v3/sensors/{sensor_id}/measurements"
+                    params = {
+                        'date_from': start_date,
+                        'date_to': end_date,
+                        'limit': 1000
+                    }
+                    
+                    measurements_response = requests.get(measurements_url, headers=headers, params=params)
+                    measurements = measurements_response.json()
+                    
+                    for measurement in measurements['results']:
+                        measurements_data.append({
+                            'timestamp': measurement['datetime'],
+                            'parameter': sensor['parameter']['displayName'],
+                            'value': measurement['value'],
+                            'latitude': location['coordinates']['latitude'],
+                            'longitude': location['coordinates']['longitude'],
+                            'city': city_name
+                        })
+        
+        return pd.DataFrame(measurements_data)
+    
+    def create_combined_dataset(self, city_name, start_date, end_date):
+        """
+        Combine satellite, meteorological, and ground truth data
+        """
+        # Get satellite data
+        satellite_data = self.get_satellite_data(city_name, start_date, end_date)
+        
+        # Get meteorological data  
+        met_data = self.get_meteorological_data(city_name, start_date, end_date)
+        
+        # Combine satellite and meteorological data
+        combined_image = satellite_data.addBands(met_data)
+        
+        # Get ground truth data
+        ground_data = self.get_ground_truth_data(city_name, start_date, end_date)
+        
+        # Sample satellite/met data at ground station locations
+        def extract_features_at_points(ground_df):
+            features_list = []
+            
+            for idx, row in ground_df.iterrows():
+                point = ee.Geometry.Point([row['longitude'], row['latitude']])
+                
+                # Extract values at this point
+                values = combined_image.sample(point, 30).first()  # 30m resolution
+                feature_dict = values.getInfo()['properties']
+                
+                # Add ground truth and metadata
+                feature_dict.update({
+                    'timestamp': row['timestamp'],
+                    'parameter': row['parameter'], 
+                    'ground_truth': row['value'],
+                    'latitude': row['latitude'],
+                    'longitude': row['longitude'],
+                    'city': city_name
+                })
+                
+                features_list.append(feature_dict)
+            
+            return pd.DataFrame(features_list)
+        
+        combined_dataset = extract_features_at_points(ground_data)
+        return combined_dataset
+    
+    def train_city_model(self, city_name, pollutant='PM2.5'):
+        """
+        Train a Random Forest model for specific city and pollutant
+        """
+        # Create dataset for training period (e.g., last 6 months)
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=180)
+        
+        dataset = self.create_combined_dataset(
+            city_name, 
+            start_date.strftime('%Y-%m-%d'),
+            end_date.strftime('%Y-%m-%d')
+        )
+        
+        # Filter for specific pollutant
+        dataset_filtered = dataset[dataset['parameter'] == pollutant].dropna()
+        
+        # Prepare features and target
+        feature_columns = [
+            'NO2_surface', 'O3_surface', 'SO2_surface',
+            'temperature_2m', 'wind_speed', 'wind_direction',
+            'total_precipitation', 'surface_pressure'
+        ]
+        
+        X = dataset_filtered[feature_columns]
+        y = dataset_filtered['ground_truth']
+        
+        # Split data
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+        
+        # Train Random Forest model
+        rf_model = RandomForestRegressor(n_estimators=100, random_state=42)
+        rf_model.fit(X_train, y_train)
+        
+        # Evaluate model
+        y_pred = rf_model.predict(X_test)
+        r2 = r2_score(y_test, y_pred)
+        rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+        
+        print(f"Model Performance for {city_name} - {pollutant}:")
+        print(f"R²: {r2:.3f}")
+        print(f"RMSE: {rmse:.3f}")
+        
+        # Save model
+        model_key = f"{city_name}_{pollutant}"
+        self.models[model_key] = rf_model
+        
+        # Save to file
+        with open(f"models/{model_key}_model.pkl", 'wb') as f:
+            pickle.dump(rf_model, f)
+        
+        return rf_model, r2, rmse
+    
+    def predict_air_quality(self, city_name, pollutant='PM2.5', forecast_hours=24):
+        """
+        Generate air quality forecast for next 24 hours
+        """
+        # Load trained model
+        model_key = f"{city_name}_{pollutant}"
+        if model_key not in self.models:
+            with open(f"models/{model_key}_model.pkl", 'rb') as f:
+                self.models[model_key] = pickle.load(f)
+        
+        model = self.models[model_key]
+        
+        # Get current satellite and meteorological data
+        current_date = datetime.now().strftime('%Y-%m-%d')
+        
+        satellite_data = self.get_satellite_data(city_name, current_date, current_date)
+        met_data = self.get_meteorological_data(city_name, current_date, current_date)
+        
+        combined_image = satellite_data.addBands(met_data)
+        
+        # Sample at city center
+        city_point = ee.Geometry.Point(self.cities[city_name]['coords'])
+        values = combined_image.sample(city_point, 30).first()
+        feature_dict = values.getInfo()['properties']
+        
+        # Create feature array
+        feature_columns = [
+            'NO2_surface', 'O3_surface', 'SO2_surface',
+            'temperature_2m', 'wind_speed', 'wind_direction', 
+            'total_precipitation', 'surface_pressure'
+        ]
+        
+        features = np.array([feature_dict[col] for col in feature_columns]).reshape(1, -1)
+        
+        # Generate prediction
+        prediction = model.predict(features)[0]
+        
+        # Convert to AQI if needed
+        aqi = self.convert_to_aqi(prediction, pollutant)
+        
+        return {
+            'city': city_name,
+            'pollutant': pollutant,
+            'predicted_concentration': prediction,
+            'aqi': aqi,
+            'forecast_time': datetime.now().isoformat(),
+            'health_category': self.get_health_category(aqi)
+        }
+    
+    def convert_to_aqi(self, concentration, pollutant):
+        """
+        Convert concentration to AQI using EPA breakpoints
+        """
+        # Simplified AQI conversion for PM2.5 (extend for other pollutants)
+        if pollutant == 'PM2.5':
+            if concentration <= 12.0:
+                return concentration * 50 / 12.0
+            elif concentration <= 35.4:
+                return 50 + (concentration - 12.1) * 50 / (35.4 - 12.1)
+            elif concentration <= 55.4:
+                return 100 + (concentration - 35.5) * 50 / (55.4 - 35.5)
+            elif concentration <= 150.4:
+                return 150 + (concentration - 55.5) * 50 / (150.4 - 55.5)
+            elif concentration <= 250.4:
+                return 200 + (concentration - 150.5) * 100 / (250.4 - 150.5)
+            else:
+                return 300 + (concentration - 250.5) * 100 / (350.4 - 250.5)
+        
+        return concentration  # Return raw concentration if no conversion available
+    
+    def get_health_category(self, aqi):
+        """
+        Get health category based on AQI
+        """
+        if aqi <= 50:
+            return "Good"
+        elif aqi <= 100:
+            return "Moderate"
+        elif aqi <= 150:
+            return "Unhealthy for Sensitive Groups"
+        elif aqi <= 200:
+            return "Unhealthy"
+        elif aqi <= 300:
+            return "Very Unhealthy"
+        else:
+            return "Hazardous"
+
+# Example usage
+if __name__ == "__main__":
+    forecaster = AirQualityForecaster()
+    
+    # Train models for each city
+    cities = ['Los Angeles', 'New York', 'Mexico City', 'Toronto']
+    pollutants = ['PM2.5', 'NO2', 'O3']
+    
+    for city in cities:
+        for pollutant in pollutants:
+            try:
+                print(f"Training model for {city} - {pollutant}")
+                model, r2, rmse = forecaster.train_city_model(city, pollutant)
+                print(f"Model trained successfully!\n")
+            except Exception as e:
+                print(f"Error training model for {city} - {pollutant}: {e}\n")
+    
+    # Generate predictions
+    for city in cities:
+        try:
+            prediction = forecaster.predict_air_quality(city, 'PM2.5')
+            print(f"Forecast for {city}:")
+            print(f"PM2.5: {prediction['predicted_concentration']:.2f} μg/m³")
+            print(f"AQI: {prediction['aqi']:.0f} ({prediction['health_category']})")
+            print()
+        except Exception as e:
+            print(f"Error generating prediction for {city}: {e}")

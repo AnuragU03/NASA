@@ -1,0 +1,889 @@
+# Product Requirements Document (PRD)
+## Air Quality Forecasting and Public Health Notification System
+
+**Document Version:** 1.0  
+**Date:** September 10, 2025  
+**Status:** Draft
+
+---
+
+## Executive Summary
+
+This PRD outlines the development of a comprehensive Air Quality Forecasting System that integrates satellite, ground-based, and meteorological data to provide accurate, city-specific air quality predictions and health notifications for major North American cities.
+
+---
+
+## 1. Product Overview
+
+### 1.1 Vision Statement
+Deliver a scalable, AI-powered platform that provides accurate air quality forecasts to protect public health through timely notifications and data-driven insights.
+
+### 1.2 Key Stakeholders
+
+| Role | Responsibilities | Representative |
+|------|-----------------|----------------|
+| Product Manager | Product strategy, requirements prioritization | Sarah Chen |
+| Data Science Lead | ML model development, validation | Dr. Michael Rodriguez |
+| Backend Engineer | API development, system architecture | James Park |
+| DevOps Engineer | Infrastructure, deployment, scaling | Lisa Thompson |
+| Environmental Scientist | Domain expertise, data validation | Dr. Emily Watson |
+| Frontend Developer | Web application, user interface | Alex Kumar |
+| QA Engineer | Testing, quality assurance | Maria Santos |
+
+### 1.3 Success Metrics
+- **Forecast Accuracy:** R² > 0.85 for 24-hour PM2.5 predictions
+- **System Uptime:** 99.9% availability
+- **API Response Time:** < 200ms for 95th percentile
+- **User Engagement:** 100,000+ active users within 6 months
+- **Alert Effectiveness:** 90% user satisfaction with notification relevance
+
+---
+
+## 2. Technical Architecture
+
+### 2.1 System Components
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                   Data Ingestion Layer                   │
+├──────────────┬──────────────┬──────────────┬───────────┤
+│ Satellite API│ Ground API   │ Weather API  │ Scheduler │
+└──────┬───────┴──────┬───────┴──────┬───────┴─────┬─────┘
+       │              │              │             │
+┌──────▼──────────────▼──────────────▼─────────────▼─────┐
+│                  Data Processing Pipeline                │
+├─────────────────────────────────────────────────────────┤
+│ • Harmonization  • QA Filtering  • Transformation       │
+│ • Feature Engineering  • Data Validation                 │
+└─────────────────────────┬───────────────────────────────┘
+                          │
+┌─────────────────────────▼───────────────────────────────┐
+│                    ML Model Service                      │
+├─────────────────────────────────────────────────────────┤
+│ • Model Registry  • Prediction Engine  • Model Monitor  │
+└─────────────────────────┬───────────────────────────────┘
+                          │
+┌─────────────────────────▼───────────────────────────────┐
+│                      API Gateway                         │
+├──────────────┬──────────────────────┬───────────────────┤
+│ Forecast API │ Notification Service │ Analytics API     │
+└──────────────┴──────────────────────┴───────────────────┘
+```
+
+### 2.2 Technology Stack
+
+| Component | Technology | Justification |
+|-----------|------------|---------------|
+| **Programming Language** | Python 3.11+ | ML ecosystem, data processing libraries |
+| **ML Framework** | scikit-learn, TensorFlow 2.x, PyTorch | Model diversity and performance |
+| **Data Processing** | Apache Spark, Pandas, NumPy | Scalable data processing |
+| **Geospatial** | Google Earth Engine, GeoPandas | Satellite data processing |
+| **API Framework** | FastAPI | High performance, automatic documentation |
+| **Database** | PostgreSQL + TimescaleDB | Time-series optimization |
+| **Cache** | Redis | Low-latency data access |
+| **Message Queue** | Apache Kafka | Real-time data streaming |
+| **Container** | Docker | Consistent deployment |
+| **Orchestration** | Kubernetes | Auto-scaling, resilience |
+| **Cloud Platform** | AWS/GCP | Scalability, managed services |
+| **Monitoring** | Prometheus + Grafana | System metrics and alerting |
+| **ML Ops** | MLflow | Model versioning and tracking |
+
+---
+
+## 3. Python Dependencies
+
+### 3.1 Core Dependencies
+
+```python
+# requirements.txt
+
+# Data Processing
+pandas==2.1.0
+numpy==1.24.3
+scipy==1.11.2
+geopandas==0.14.0
+rasterio==1.3.8
+xarray==2023.8.0
+
+# Machine Learning
+scikit-learn==1.3.0
+tensorflow==2.14.0
+torch==2.0.1
+catboost==1.2.0
+xgboost==2.0.0
+lightgbm==4.1.0
+
+# Time Series
+statsmodels==0.14.0
+prophet==1.1.4
+tslearn==0.6.2
+
+# Geospatial & Remote Sensing
+earthengine-api==0.1.367
+sentinelhub==3.9.1
+pyproj==3.6.0
+shapely==2.0.1
+
+# API Development
+fastapi==0.103.0
+uvicorn==0.23.2
+pydantic==2.3.0
+httpx==0.24.1
+
+# Database
+psycopg2-binary==2.9.7
+sqlalchemy==2.0.20
+alembic==1.11.3
+redis==5.0.0
+
+# Cloud & DevOps
+boto3==1.28.40  # AWS SDK
+google-cloud-storage==2.10.0
+docker==6.1.3
+kubernetes==27.2.0
+
+# Data Quality & Testing
+great-expectations==0.17.12
+pytest==7.4.0
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+
+# Monitoring & Logging
+prometheus-client==0.17.1
+python-json-logger==2.0.7
+sentry-sdk==1.30.0
+
+# Utilities
+python-dotenv==1.0.0
+pyyaml==6.0.1
+requests==2.31.0
+celery==5.3.1
+schedule==1.2.0
+
+# ML Ops
+mlflow==2.6.0
+optuna==3.3.0  # Hyperparameter optimization
+shap==0.42.1  # Model interpretability
+```
+
+### 3.2 Development Dependencies
+
+```python
+# requirements-dev.txt
+
+black==23.7.0
+flake8==6.1.0
+mypy==1.5.1
+pre-commit==3.3.3
+jupyter==1.0.0
+ipykernel==6.25.1
+notebook==7.0.2
+```
+
+---
+
+## 4. Integration and Training Pipeline
+
+### 4.1 Phase 1: Environment Setup (Week 1)
+
+**Lead: DevOps Engineer (Lisa Thompson)**
+
+1. **Local Development Environment**
+   ```bash
+   # Create virtual environment
+   python -m venv venv
+   source venv/bin/activate  # Linux/Mac
+   # or
+   venv\Scripts\activate  # Windows
+   
+   # Install dependencies
+   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
+   
+   # Setup pre-commit hooks
+   pre-commit install
+   ```
+
+2. **Docker Configuration**
+   ```dockerfile
+   # Dockerfile
+   FROM python:3.11-slim
+   
+   WORKDIR /app
+   
+   COPY requirements.txt .
+   RUN pip install --no-cache-dir -r requirements.txt
+   
+   COPY . .
+   
+   CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+   ```
+
+3. **Database Setup**
+   ```sql
+   -- Initialize TimescaleDB
+   CREATE EXTENSION IF NOT EXISTS timescaledb;
+   
+   -- Create main tables
+   CREATE TABLE air_quality_measurements (
+       time TIMESTAMPTZ NOT NULL,
+       location_id INT NOT NULL,
+       pollutant VARCHAR(10),
+       value FLOAT,
+       unit VARCHAR(10),
+       source VARCHAR(50)
+   );
+   
+   SELECT create_hypertable('air_quality_measurements', 'time');
+   ```
+
+### 4.2 Phase 2: Data Pipeline Implementation (Weeks 2-3)
+
+**Lead: Backend Engineer (James Park) & Data Science Lead (Dr. Michael Rodriguez)**
+
+1. **API Integration Module**
+   ```python
+   # src/data_ingestion/api_clients.py
+   
+   import asyncio
+   from typing import Dict, List
+   import httpx
+   from datetime import datetime
+   
+   class DataIngestionPipeline:
+       def __init__(self, config: Dict):
+           self.config = config
+           self.clients = self._initialize_clients()
+       
+       async def fetch_tempo_data(self, bbox: List[float], date: datetime):
+           """Fetch NASA TEMPO satellite data"""
+           # Implementation details
+           pass
+       
+       async def fetch_openaq_data(self, location_ids: List[str]):
+           """Fetch OpenAQ ground station data"""
+           # Implementation details
+           pass
+       
+       async def fetch_weather_data(self, lat: float, lon: float):
+           """Fetch NOAA weather forecast"""
+           # Implementation details
+           pass
+   ```
+
+2. **Data Processing Pipeline**
+   ```python
+   # src/processing/harmonization.py
+   
+   import pandas as pd
+   import numpy as np
+   from scipy.interpolate import griddata
+   
+   class DataHarmonizer:
+       def __init__(self, target_resolution: int = 100):
+           self.target_resolution = target_resolution
+       
+       def harmonize_temporal(self, df: pd.DataFrame) -> pd.DataFrame:
+           """Align all data to hourly resolution"""
+           df['timestamp'] = pd.to_datetime(df['timestamp'])
+           df = df.set_index('timestamp')
+           return df.resample('1H').interpolate(method='linear')
+       
+       def harmonize_spatial(self, data: np.ndarray, 
+                           coords: np.ndarray) -> np.ndarray:
+           """Resample to common grid"""
+           # Create uniform grid
+           grid_x, grid_y = np.mgrid[
+               coords[:, 0].min():coords[:, 0].max():self.target_resolution,
+               coords[:, 1].min():coords[:, 1].max():self.target_resolution
+           ]
+           
+           # Interpolate using IDW
+           return griddata(coords, data, (grid_x, grid_y), method='linear')
+       
+       def convert_satellite_to_surface(self, column_density: float, 
+                                       pollutant: str, 
+                                       mixing_height: float = 1000) -> float:
+           """Convert satellite column density to surface concentration"""
+           molecular_weights = {
+               'NO2': 46.0055,
+               'SO2': 64.066,
+               'O3': 48.00,
+               'CO': 28.01
+           }
+           
+           M = molecular_weights.get(pollutant, 1.0)
+           return (column_density * M * 1e6) / mixing_height
+   ```
+
+### 4.3 Phase 3: Model Development and Training (Weeks 4-6)
+
+**Lead: Data Science Lead (Dr. Michael Rodriguez) & Environmental Scientist (Dr. Emily Watson)**
+
+1. **Feature Engineering**
+   ```python
+   # src/features/engineering.py
+   
+   class FeatureEngineer:
+       def __init__(self):
+           self.features = []
+       
+       def create_features(self, df: pd.DataFrame) -> pd.DataFrame:
+           """Create model features from raw data"""
+           
+           # Temporal features
+           df['hour'] = df.index.hour
+           df['day_of_week'] = df.index.dayofweek
+           df['month'] = df.index.month
+           df['is_weekend'] = df['day_of_week'].isin([5, 6]).astype(int)
+           
+           # Lag features
+           for lag in [1, 3, 6, 12, 24]:
+               df[f'pm25_lag_{lag}h'] = df['pm25'].shift(lag)
+           
+           # Rolling statistics
+           for window in [6, 12, 24]:
+               df[f'pm25_rolling_mean_{window}h'] = df['pm25'].rolling(window).mean()
+               df[f'pm25_rolling_std_{window}h'] = df['pm25'].rolling(window).std()
+           
+           # Meteorological interactions
+           df['temp_wind_interaction'] = df['temperature'] * df['wind_speed']
+           df['humidity_temp_ratio'] = df['humidity'] / (df['temperature'] + 273.15)
+           
+           return df
+   ```
+
+2. **Model Training Pipeline**
+   ```python
+   # src/models/train.py
+   
+   import mlflow
+   from sklearn.ensemble import RandomForestRegressor
+   from catboost import CatBoostRegressor
+   import optuna
+   
+   class ModelTrainer:
+       def __init__(self, experiment_name: str):
+           mlflow.set_experiment(experiment_name)
+           self.models = {}
+       
+       def train_random_forest(self, X_train, y_train, X_val, y_val):
+           """Train Random Forest with hyperparameter optimization"""
+           
+           def objective(trial):
+               params = {
+                   'n_estimators': trial.suggest_int('n_estimators', 100, 500),
+                   'max_depth': trial.suggest_int('max_depth', 10, 50),
+                   'min_samples_split': trial.suggest_int('min_samples_split', 2, 20),
+                   'min_samples_leaf': trial.suggest_int('min_samples_leaf', 1, 10)
+               }
+               
+               model = RandomForestRegressor(**params, n_jobs=-1)
+               model.fit(X_train, y_train)
+               score = model.score(X_val, y_val)
+               return score
+           
+           # Optimize hyperparameters
+           study = optuna.create_study(direction='maximize')
+           study.optimize(objective, n_trials=100)
+           
+           # Train final model with best parameters
+           best_params = study.best_params
+           with mlflow.start_run():
+               model = RandomForestRegressor(**best_params, n_jobs=-1)
+               model.fit(X_train, y_train)
+               
+               # Log metrics and model
+               mlflow.log_params(best_params)
+               mlflow.log_metric("r2_score", model.score(X_val, y_val))
+               mlflow.sklearn.log_model(model, "random_forest")
+               
+           return model
+       
+       def train_lstm(self, sequences, labels, validation_split=0.2):
+           """Train LSTM for time series forecasting"""
+           import tensorflow as tf
+           
+           model = tf.keras.Sequential([
+               tf.keras.layers.LSTM(128, return_sequences=True),
+               tf.keras.layers.Dropout(0.2),
+               tf.keras.layers.LSTM(64, return_sequences=True),
+               tf.keras.layers.Dropout(0.2),
+               tf.keras.layers.LSTM(32),
+               tf.keras.layers.Dense(16, activation='relu'),
+               tf.keras.layers.Dense(1)
+           ])
+           
+           model.compile(optimizer='adam', loss='mse', metrics=['mae'])
+           
+           with mlflow.start_run():
+               history = model.fit(
+                   sequences, labels,
+                   epochs=50,
+                   batch_size=32,
+                   validation_split=validation_split,
+                   callbacks=[
+                       tf.keras.callbacks.EarlyStopping(patience=5),
+                       tf.keras.callbacks.ReduceLROnPlateau(patience=3)
+                   ]
+               )
+               
+               mlflow.tensorflow.log_model(model, "lstm_model")
+               
+           return model
+   ```
+
+3. **Model Validation and Testing**
+   ```python
+   # src/models/validate.py
+   
+   from sklearn.model_selection import TimeSeriesSplit
+   from sklearn.metrics import r2_score, mean_squared_error, mean_absolute_error
+   import numpy as np
+   
+   class ModelValidator:
+       def __init__(self, n_splits: int = 5):
+           self.tscv = TimeSeriesSplit(n_splits=n_splits)
+           self.results = {}
+       
+       def cross_validate(self, model, X, y):
+           """Perform time series cross-validation"""
+           scores = {
+               'r2': [],
+               'rmse': [],
+               'mae': []
+           }
+           
+           for train_idx, val_idx in self.tscv.split(X):
+               X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
+               y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
+               
+               model.fit(X_train, y_train)
+               y_pred = model.predict(X_val)
+               
+               scores['r2'].append(r2_score(y_val, y_pred))
+               scores['rmse'].append(np.sqrt(mean_squared_error(y_val, y_pred)))
+               scores['mae'].append(mean_absolute_error(y_val, y_pred))
+           
+           return {
+               'r2_mean': np.mean(scores['r2']),
+               'r2_std': np.std(scores['r2']),
+               'rmse_mean': np.mean(scores['rmse']),
+               'rmse_std': np.std(scores['rmse']),
+               'mae_mean': np.mean(scores['mae']),
+               'mae_std': np.std(scores['mae'])
+           }
+       
+       def validate_spatial_generalization(self, model, X_train, y_train, 
+                                         X_test_sites, y_test_sites):
+           """Test model generalization to new locations"""
+           model.fit(X_train, y_train)
+           predictions = model.predict(X_test_sites)
+           
+           return {
+               'spatial_r2': r2_score(y_test_sites, predictions),
+               'spatial_rmse': np.sqrt(mean_squared_error(y_test_sites, predictions))
+           }
+   ```
+
+### 4.4 Phase 4: API Development (Weeks 5-6)
+
+**Lead: Backend Engineer (James Park)**
+
+```python
+# src/api/main.py
+
+from fastapi import FastAPI, HTTPException, BackgroundTasks
+from pydantic import BaseModel
+from typing import List, Optional
+import asyncio
+from datetime import datetime, timedelta
+
+app = FastAPI(title="Air Quality Forecast API", version="1.0.0")
+
+class ForecastRequest(BaseModel):
+    latitude: float
+    longitude: float
+    hours_ahead: int = 24
+    pollutants: Optional[List[str]] = ["PM2.5", "O3", "NO2"]
+
+class ForecastResponse(BaseModel):
+    location: dict
+    forecasts: List[dict]
+    health_advisory: str
+    confidence_interval: dict
+
+@app.post("/forecast", response_model=ForecastResponse)
+async def get_forecast(request: ForecastRequest):
+    """Generate air quality forecast for specified location"""
+    
+    # Load appropriate model based on location
+    model = load_city_model(request.latitude, request.longitude)
+    
+    # Fetch latest input data
+    input_data = await fetch_forecast_inputs(
+        request.latitude, 
+        request.longitude,
+        request.hours_ahead
+    )
+    
+    # Generate predictions
+    predictions = model.predict(input_data)
+    
+    # Calculate confidence intervals
+    confidence = calculate_confidence_intervals(predictions)
+    
+    # Generate health advisory
+    advisory = generate_health_advisory(predictions)
+    
+    return ForecastResponse(
+        location={
+            "latitude": request.latitude,
+            "longitude": request.longitude,
+            "city": get_city_name(request.latitude, request.longitude)
+        },
+        forecasts=format_predictions(predictions, request.pollutants),
+        health_advisory=advisory,
+        confidence_interval=confidence
+    )
+
+@app.get("/health")
+async def health_check():
+    """API health check endpoint"""
+    return {"status": "healthy", "timestamp": datetime.utcnow()}
+
+@app.post("/alert/subscribe")
+async def subscribe_alerts(email: str, location: dict, threshold: str = "USG"):
+    """Subscribe to air quality alerts"""
+    # Implementation for alert subscription
+    pass
+```
+
+### 4.5 Phase 5: Testing and Quality Assurance (Week 7)
+
+**Lead: QA Engineer (Maria Santos)**
+
+```python
+# tests/test_api.py
+
+import pytest
+from httpx import AsyncClient
+from src.api.main import app
+
+@pytest.mark.asyncio
+async def test_forecast_endpoint():
+    async with AsyncClient(app=app, base_url="http://test") as client:
+        response = await client.post("/forecast", json={
+            "latitude": 34.0522,
+            "longitude": -118.2437,
+            "hours_ahead": 24
+        })
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert "forecasts" in data
+        assert len(data["forecasts"]) == 24
+
+# tests/test_models.py
+
+def test_model_performance():
+    """Test model meets performance requirements"""
+    model = load_model("test_model")
+    X_test, y_test = load_test_data()
+    
+    predictions = model.predict(X_test)
+    r2 = r2_score(y_test, predictions)
+    
+    assert r2 > 0.85, f"Model R² {r2} below required threshold"
+
+# tests/test_data_quality.py
+
+def test_data_harmonization():
+    """Test data harmonization pipeline"""
+    harmonizer = DataHarmonizer()
+    raw_data = load_sample_data()
+    
+    processed = harmonizer.harmonize_temporal(raw_data)
+    
+    # Check hourly resolution
+    time_diff = processed.index.to_series().diff().dropna()
+    assert (time_diff == pd.Timedelta(hours=1)).all()
+```
+
+### 4.6 Phase 6: Deployment and Monitoring (Week 8)
+
+**Lead: DevOps Engineer (Lisa Thompson)**
+
+1. **Kubernetes Deployment**
+   ```yaml
+   # k8s/deployment.yaml
+   
+   apiVersion: apps/v1
+   kind: Deployment
+   metadata:
+     name: air-quality-api
+   spec:
+     replicas: 3
+     selector:
+       matchLabels:
+         app: air-quality-api
+     template:
+       metadata:
+         labels:
+           app: air-quality-api
+       spec:
+         containers:
+         - name: api
+           image: air-quality-api:latest
+           ports:
+           - containerPort: 8000
+           env:
+           - name: DATABASE_URL
+             valueFrom:
+               secretKeyRef:
+                 name: db-secret
+                 key: url
+           resources:
+             requests:
+               memory: "512Mi"
+               cpu: "500m"
+             limits:
+               memory: "1Gi"
+               cpu: "1000m"
+   ```
+
+2. **Monitoring Setup**
+   ```python
+   # src/monitoring/metrics.py
+   
+   from prometheus_client import Counter, Histogram, Gauge
+   import time
+   
+   # Define metrics
+   prediction_counter = Counter('predictions_total', 
+                               'Total number of predictions',
+                               ['city', 'pollutant'])
+   
+   prediction_latency = Histogram('prediction_duration_seconds',
+                                 'Prediction latency')
+   
+   model_accuracy = Gauge('model_accuracy_r2',
+                         'Current model R² score',
+                         ['model_name', 'city'])
+   
+   def monitor_prediction(func):
+       """Decorator to monitor prediction metrics"""
+       def wrapper(*args, **kwargs):
+           start = time.time()
+           result = func(*args, **kwargs)
+           duration = time.time() - start
+           
+           prediction_latency.observe(duration)
+           prediction_counter.labels(
+               city=kwargs.get('city', 'unknown'),
+               pollutant=kwargs.get('pollutant', 'PM2.5')
+           ).inc()
+           
+           return result
+       return wrapper
+   ```
+
+---
+
+## 5. City-Specific Implementation Strategy
+
+### 5.1 Priority Cities and Models
+
+| Priority | City | Population | Key Pollutants | Model Strategy | Data Sources |
+|----------|------|------------|----------------|----------------|--------------|
+| 1 | Los Angeles | 4M | O3, PM2.5 | RF + LSTM ensemble | TEMPO, CARB, NWS |
+| 1 | Mexico City | 22M | O3, PM10, PM2.5 | CatBoost + GRU | Sentinel-5P, RAMA, SMN |
+| 2 | New York City | 8.3M | PM2.5, O3 | RF + ANN | TEMPO, EPA, NWS |
+| 2 | Toronto | 2.9M | PM2.5, NOx | XGBoost + LSTM | ECCC, Ontario MOE |
+| 3 | Houston | 2.3M | O3, VOCs | RF + Prophet | TEMPO, TCEQ |
+| 3 | Phoenix | 1.7M | PM10, O3 | CatBoost | EPA, NWS |
+
+### 5.2 Training Schedule
+
+| Week | Activity | Responsible Team | Deliverable |
+|------|----------|------------------|-------------|
+| 1 | Environment setup, data access | DevOps, Backend | Development environment |
+| 2-3 | Data pipeline implementation | Backend, Data Science | Automated data ingestion |
+| 4 | Feature engineering | Data Science, Environmental | Feature dataset |
+| 5 | Model training - LA, Mexico City | Data Science | Trained models v1 |
+| 6 | Model training - NYC, Toronto | Data Science | Trained models v2 |
+| 7 | Testing and validation | QA, Data Science | Test reports |
+| 8 | Deployment and monitoring | DevOps, Backend | Production system |
+
+---
+
+## 6. Risk Management
+
+### 6.1 Technical Risks
+
+| Risk | Impact | Probability | Mitigation |
+|------|--------|-------------|------------|
+| API rate limits | High | Medium | Implement caching, request pooling |
+| Model drift | High | High | Continuous monitoring, regular retraining |
+| Data quality issues | High | Medium | Validation pipeline, anomaly detection |
+| Scalability bottlenecks | Medium | Low | Auto-scaling, load balancing |
+| Satellite data gaps | Medium | Medium | Multiple data sources, interpolation |
+
+### 6.2 Operational Risks
+
+| Risk | Impact | Probability | Mitigation |
+|------|--------|-------------|------------|
+| Team knowledge gaps | Medium | Medium | Training sessions, documentation |
+| Third-party API changes | High | Low | API versioning, adapter pattern |
+| Regulatory compliance | High | Low | Legal review, data privacy measures |
+| Budget overrun | Medium | Medium | Phased rollout, cost monitoring |
+
+---
+
+## 7. Success Criteria and KPIs
+
+### 7.1 Phase 1 Success Criteria (Months 1-3)
+- ✅ Successfully integrate all data sources
+- ✅ Achieve R² > 0.80 for initial models
+- ✅ Deploy API with < 500ms response time
+- ✅ Complete testing for 2 priority cities
+
+### 7.2 Phase 2 Success Criteria (Months 4-6)
+- ✅ Scale to 6 major cities
+- ✅ Achieve R² > 0.85 for all models
+- ✅ Launch notification system
+- ✅ Reach 10,000 active users
+
+### 7.3 Long-term KPIs
+- **Technical Performance**
+  - Model accuracy: R² > 0.90
+  - API uptime: 99.95%
+  - Prediction latency: < 100ms p95
+  
+- **User Engagement**
+  - Monthly active users: 500,000+
+  - Alert opt-in rate: > 40%
+  - User satisfaction: > 4.5/5
+  
+- **Public Health Impact**
+  - Reduction in exposure events: 20%
+  - Healthcare cost savings: $10M annually
+  - Research citations: 50+ papers
+
+---
+
+## 8. Rollout Plan
+
+### 8.1 Beta Launch (Month 2)
+- Internal testing with 100 users
+- Focus on Los Angeles and Mexico City
+- Collect feedback and iterate
+
+### 8.2 Soft Launch (Month 3)
+- Open beta for 1,000 users
+- Add New York City and Toronto
+- Implement user feedback
+
+### 8.3 Public Launch (Month 4)
+- Full public release
+- Marketing campaign
+- API access for developers
+
+### 8.4 Expansion (Months 5-6)
+- Add remaining priority cities
+- International expansion planning
+- Partnership development
+
+---
+
+## 9. Maintenance and Updates
+
+### 9.1 Regular Maintenance Schedule
+- **Daily**: Data pipeline health checks
+- **Weekly**: Model performance monitoring
+- **Monthly**: Model retraining
+- **Quarterly**: System architecture review
+
+### 9.2 Update Cadence
+- **Bug fixes**: As needed (within 24 hours for critical)
+- **Feature updates**: Bi-weekly sprints
+- **Model updates**: Monthly or when performance degrades
+- **Major releases**: Quarterly
+
+---
+
+## 10. Documentation Requirements
+
+### 10.1 Technical Documentation
+- API documentation (OpenAPI/Swagger)
+- Model documentation (architecture, features, performance)
+- Data pipeline documentation
+- Deployment and operations runbook
+
+### 10.2 User Documentation
+- User guide for web application
+- API integration guide for developers
+- FAQ and troubleshooting guide
+- Health advisory interpretation guide
+
+---
+
+## Appendix A: Data Schema
+
+```sql
+-- Core data model
+CREATE TABLE locations (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255),
+    latitude DECIMAL(10, 8),
+    longitude DECIMAL(11, 8),
+    city VARCHAR(100),
+    country VARCHAR(100),
+    elevation_m FLOAT
+);
+
+CREATE TABLE predictions (
+    id SERIAL PRIMARY KEY,
+    location_id INT REFERENCES locations(id),
+    timestamp TIMESTAMPTZ NOT NULL,
+    forecast_time TIMESTAMPTZ NOT NULL,
+    pollutant VARCHAR(10),
+    predicted_value FLOAT,
+    confidence_lower FLOAT,
+    confidence_upper FLOAT,
+    model_version VARCHAR(50),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE ground_truth (
+    id SERIAL PRIMARY KEY,
+    location_id INT REFERENCES locations(id),
+    timestamp TIMESTAMPTZ NOT NULL,
+    pollutant VARCHAR(10),
+    measured_value FLOAT,
+    unit VARCHAR(10),
+    source VARCHAR(50),
+    quality_flag INT
+);
+```
+
+---
+
+## Appendix B: API Endpoints
+
+| Endpoint | Method | Description | Authentication |
+|----------|--------|-------------|----------------|
+| `/forecast` | POST | Get air quality forecast | API Key |
+| `/historical` | GET | Retrieve historical data | API Key |
+| `/locations` | GET | List available locations | Public |
+| `/subscribe` | POST | Subscribe to alerts | API Key |
+| `/health` | GET | System health check | Public |
+| `/metrics` | GET | Performance metrics | Admin |
+
+---
+
+## Sign-off
+
+| Role | Name | Signature | Date |
+|------|------|-----------|------|
+| Product Manager | Sarah Chen | _______
